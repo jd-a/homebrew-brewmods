@@ -1,14 +1,14 @@
 class Grass < Formula
   desc "Geographic Resources Analysis Support System (GRASS GIS)"
   homepage "https://grass.osgeo.org/"
-  url "https://grass.osgeo.org/grass85/source/grass-8.5.0.tar.gz"
-  sha256 "5d06c81504ea961fab709943cf41d8b3e27cdbaae7ccca5baf3f7bb0c5d9f33d"
+  url "https://grass.osgeo.org/grass86/source/grass-8.6.0.tar.gz"
+  sha256 "4af32c3542446282b2f8ba3b52b5822bd3ed9a0936d4b869afa57e44f0cee2dd"
   license "GPL-2.0-or-later"
-  revision 1
 
   depends_on "bison" => :build
   depends_on "flex" => :build
   depends_on "pkgconf" => :build
+  depends_on "zensical" => :build
 
   depends_on "bzip2"
   depends_on "cairo"
@@ -52,6 +52,8 @@ class Grass < Formula
       --with-cairo
       --with-cairo-includes=#{Formula["cairo"].opt_include}/cairo
       --with-cairo-libs=#{Formula["cairo"].opt_lib}
+
+      --with-docs-site
 
       --with-fftw
       --with-fftw-includes=#{Formula["fftw"].opt_include}
