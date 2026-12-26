@@ -40,7 +40,7 @@ class Grass < Formula
     ENV.append "CXXFLAGS", "-DGL_SILENCE_DEPRECATION"
 
     libomp = Formula["libomp"]
-    pg = Formula["libpq@17"]
+    pg = Formula["libpq"]
 
     args = %W[
       --prefix=#{prefix}
