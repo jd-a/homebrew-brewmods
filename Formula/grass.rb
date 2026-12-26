@@ -4,6 +4,7 @@ class Grass < Formula
   url "https://grass.osgeo.org/grass86/source/grass-8.6.0.tar.gz"
   sha256 "4af32c3542446282b2f8ba3b52b5822bd3ed9a0936d4b869afa57e44f0cee2dd"
   license "GPL-2.0-or-later"
+  revision 1
 
   depends_on "bison" => :build
   depends_on "flex" => :build
@@ -18,7 +19,7 @@ class Grass < Formula
   depends_on "geos"
   depends_on "libomp"
   depends_on "libpng"
-  depends_on "libpq@17"
+  depends_on "libpq"
   depends_on "libsvm"
   depends_on "libtiff"
   depends_on "openblas"
