@@ -30,6 +30,7 @@ class Grass < Formula
   depends_on "netcdf"
   depends_on "numpy" => :no_linkage
   depends_on "openblas"
+  depends_on "openssl@4"
   depends_on "pdal"
   depends_on "pillow" => :no_linkage
   depends_on "proj"
