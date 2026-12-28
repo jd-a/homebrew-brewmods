@@ -1,4 +1,3 @@
-
 class Grass < Formula
   desc "Computational engine for raster, vector, and geospatial processing"
   homepage "https://grass.osgeo.org/"
