@@ -108,6 +108,7 @@ class Grass < Formula
   end
 
   test do
+    (testpath/".grass8").mkpath
     ENV["GRASS_CONFIG_DIR"] = testpath/".grass8"
     ENV["LC_ALL"] = "C"
 
