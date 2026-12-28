@@ -4,7 +4,7 @@ class Grass < Formula
   url "https://github.com/OSGeo/grass/releases/download/8.6.0/grass-8.6.0.tar.gz"
   sha256 "4af32c3542446282b2f8ba3b52b5822bd3ed9a0936d4b869afa57e44f0cee2dd"
   license "GPL-2.0-or-later"
-  revision 6
+  revision 7
 
   livecheck do
     url :stable
@@ -37,6 +37,7 @@ class Grass < Formula
   depends_on "python@3.15"
   depends_on "readline"
   depends_on "sqlite"
+  depends_on "unixodbc"
   depends_on "zstd"
 
   uses_from_macos "bison" => :build
@@ -197,7 +198,7 @@ class Grass < Formula
       -DWITH_MYSQL=OFF
       -DWITH_NETCDF=ON
       -DWITH_NLS=ON
-      -DWITH_ODBC=OFF
+      -DWITH_ODBC=ON
       -DWITH_OPENGL=OFF
       -DWITH_OPENMP=ON
       -DWITH_PDAL=ON
