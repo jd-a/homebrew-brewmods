@@ -47,6 +47,9 @@ class Grass < Formula
   deny_network_access!
 
   def install
+    # Fix documentation generation in headless builds.
+    inreplace "man/CMakeLists.txt", "GUI_WXPYTHON", "$<TARGET_NAME_IF_EXISTS:GUI_WXPYTHON>"
+  
     python = Formula["python@3.15"]
     ENV.prepend_path "PATH", python.opt_libexec/"bin"
 
