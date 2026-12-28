@@ -218,8 +218,11 @@ class Grass < Formula
 
     if OS.mac?
       libomp_include = formula_opt_include("libomp")
+      opengl = MacOS.sdk_path/"System/Library/Frameworks/OpenGL.framework"
 
       args += [
+        "-DOPENGL_gl_LIBRARY=#{opengl}",
+        "-DOPENGL_glu_LIBRARY=#{opengl}",
         "-DOpenMP_C_FLAGS=-Xpreprocessor -fopenmp",
         "-DOpenMP_CXX_FLAGS=-Xpreprocessor -fopenmp",
         "-DOpenMP_C_LIB_NAMES=omp",
