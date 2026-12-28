@@ -49,10 +49,20 @@ class Grass < Formula
   def install
     # Fix documentation generation in headless builds.
     inreplace "man/CMakeLists.txt", "GUI_WXPYTHON", "$<TARGET_NAME_IF_EXISTS:GUI_WXPYTHON>"
+
     # Avoid embedding temporary build commands in generated Python bindings.
     inreplace "python/libgrass_interface_generator/ctypesgen/printer_python/defaultheader.py",
               "%(argv)s", "GRASS ctypes interface generator"
-    
+
+    # Resolve compilers at runtime for addon compilation.
+    inreplace "python/grass/app/resource_paths.py" do |s|
+      s.gsub! 'GRASS_VERSION = "@GRASS_VERSION_NUMBER@"',
+              "from shutil import which\n\n" \
+              'GRASS_VERSION = "@GRASS_VERSION_NUMBER@"'
+      s.gsub! '"@CMAKE_C_COMPILER@"', 'which("cc") or "/usr/bin/cc"'
+      s.gsub! '"@CMAKE_CXX_COMPILER@"', 'which("c++") or "/usr/bin/c++"'
+    end
+
     python = Formula["python@3.15"]
     ENV.prepend_path "PATH", python.opt_libexec/"bin"
 
