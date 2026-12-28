@@ -2,7 +2,7 @@ class Grass < Formula
   desc "Computational engine for raster, vector, and geospatial processing"
   homepage "https://grass.osgeo.org/"
   url "https://github.com/OSGeo/grass/releases/download/8.6.0/grass-8.6.0.tar.gz"
-  sha256 "fa89606e35840664b25762638959968f9e68ba34bebb17c4e86984553f9a9b73"
+  sha256 "4af32c3542446282b2f8ba3b52b5822bd3ed9a0936d4b869afa57e44f0cee2dd"
   license "GPL-2.0-or-later"
   revision 6
 
