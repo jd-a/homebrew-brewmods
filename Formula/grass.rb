@@ -54,11 +54,16 @@ class Grass < Formula
   end
 
   pypi_packages package_name:   "",
-                extra_packages: %w[psycopg2 python-dateutil termcolor tzdata]
+                extra_packages: %w[python-dateutil termcolor tzdata]
 
   resource "psycopg2" do
     url "https://files.pythonhosted.org/packages/91/81/6ea19b8b28feb9405c8c87a307776614d6e404bdb98467d1ce10a39d2c1d/psycopg2-2.9.13.tar.gz"
     sha256 "d36784fc2dae69523ba4b79c7d1d1b4d6e83e87836874f111262f4db940b16a6"
+
+    livecheck do
+      url :url
+      strategy :pypi
+    end
   end
 
   resource "python-dateutil" do
