@@ -467,6 +467,9 @@ class Grass < Formula
       }
     C
 
+    # Use only the search paths that a normal user session would have.
+    %w[CMAKE_PREFIX_PATH CPATH CPPFLAGS CFLAGS LDFLAGS].each { |var| ENV.delete(var) }
+
     system bin/"grass", "--tmp-project", "EPSG:3857", "--exec", "g.extension",
            "extension=g.brewtest", "url=#{addon}", "prefix=#{testpath}/addons"
     assert_path_exists testpath/"addons/bin/g.brewtest"
