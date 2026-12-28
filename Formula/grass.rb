@@ -4,7 +4,7 @@ class Grass < Formula
   url "https://grass.osgeo.org/grass86/source/grass-8.6.0.tar.gz"
   sha256 "4af32c3542446282b2f8ba3b52b5822bd3ed9a0936d4b869afa57e44f0cee2dd"
   license "GPL-2.0-or-later"
-  revision 5
+  revision 6
 
   livecheck do
     url "https://github.com/OSGeo/grass.git"
@@ -17,7 +17,7 @@ class Grass < Formula
   depends_on "zensical" => :build
 
   depends_on "cairo"
-  depends_on "cmake" => :no_linkage # also used by g.extension to build addons
+  depends_on "cmake" => :no_linkage # g.extension runs it to build addons
   depends_on "fftw"
   depends_on "fontconfig"
   depends_on "freetype"
@@ -223,6 +223,14 @@ class Grass < Formula
     # GRASS adds this directory to PYTHONPATH during sessions.
     gisbase = lib/"grass#{version.major}#{version.minor}"
     (gisbase/"etc/python").install python_resources.children
+
+    # Homebrew sets these paths only during its own builds, so g.extension needs
+    # them too: libpq is keg-only, and libintl.h comes from gettext on macOS.
+    addon_setup = "list(APPEND CMAKE_PREFIX_PATH \"#{formula_opt_prefix("libpq")}\")\n"
+    if OS.mac?
+      addon_setup += "include_directories(SYSTEM \"#{formula_opt_include("gettext")}\")\n"
+    end
+    inreplace gisbase/"etc/cmake/build_addon.cmake", /\A/, addon_setup
   end
 
   test do
