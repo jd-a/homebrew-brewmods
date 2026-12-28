@@ -1,5 +1,6 @@
+
 class Grass < Formula
-  desc "Geographic Resources Analysis Support System (GRASS GIS), a geospatial analysis and scientific computing system"
+  desc "Computational engine for raster, vector, and geospatial processing"
   homepage "https://grass.osgeo.org/"
   url "https://grass.osgeo.org/grass86/source/grass-8.6.0.tar.gz"
   sha256 "4af32c3542446282b2f8ba3b52b5822bd3ed9a0936d4b869afa57e44f0cee2dd"
@@ -88,27 +89,20 @@ class Grass < Formula
     if OS.mac?
       libomp = Formula["libomp"]
 
-      args += %W[
-        -DOpenMP_C_FLAGS=-Xpreprocessor\ -fopenmp
-        -DOpenMP_CXX_FLAGS=-Xpreprocessor\ -fopenmp
-        -DOpenMP_C_LIB_NAMES=omp
-        -DOpenMP_CXX_LIB_NAMES=omp
-        -DOpenMP_omp_LIBRARY=#{libomp.opt_lib}/libomp.dylib
-        -DOpenMP_C_INCLUDE_DIR=#{libomp.opt_include}
-        -DOpenMP_CXX_INCLUDE_DIR=#{libomp.opt_include}
+      args += [
+        "-DOpenMP_C_FLAGS=-Xpreprocessor -fopenmp",
+        "-DOpenMP_CXX_FLAGS=-Xpreprocessor -fopenmp",
+        "-DOpenMP_C_LIB_NAMES=omp",
+        "-DOpenMP_CXX_LIB_NAMES=omp",
+        "-DOpenMP_omp_LIBRARY=#{libomp.opt_lib}/libomp.dylib",
+        "-DOpenMP_C_INCLUDE_DIR=#{libomp.opt_include}",
+        "-DOpenMP_CXX_INCLUDE_DIR=#{libomp.opt_include}",
       ]
     end
 
     system "cmake", "-S", ".", "-B", "build", *args, *std_cmake_args
     system "cmake", "--build", "build"
     system "cmake", "--install", "build"
-
-    # Use Homebrew's Python interpreter for GRASS scripts.
-    bin.env_script_all_files(
-      libexec/"bin",
-      PATH: "#{python.opt_libexec}/bin:$PATH",
-      GRASS_PYTHON: python.opt_bin/"python3.15",
-    )
   end
 
   test do
@@ -176,15 +170,16 @@ class Grass < Formula
       print("GRASS integration test passed")
     PYTHON
 
+    python = formula_opt_bin("python@3.15")/"python3.15"
     output = shell_output(
-      "#{bin}/grass --tmp-project EPSG:3857 --exec python3 #{testpath}/test.py",
+      "#{bin}/grass --tmp-project EPSG:3857 --exec #{python} #{testpath}/test.py",
     )
 
     assert_match "GRASS integration test passed", output
     assert_path_exists testpath/"sample.tif"
     assert_path_exists testpath/"volume.nc"
 
-    output = shell_output("#{Formula["netcdf"].opt_bin}/ncdump -h volume.nc")
+    output = shell_output("#{formula_opt_bin("netcdf")}/ncdump -h volume.nc")
     assert_match "dimensions:", output
     assert_match "variables:", output
   end
