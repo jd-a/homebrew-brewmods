@@ -4,56 +4,64 @@ class Grass < Formula
   url "https://grass.osgeo.org/grass86/source/grass-8.6.0.tar.gz"
   sha256 "4af32c3542446282b2f8ba3b52b5822bd3ed9a0936d4b869afa57e44f0cee2dd"
   license "GPL-2.0-or-later"
-  revision 4
+  revision 5
 
   livecheck do
     url "https://github.com/OSGeo/grass.git"
     regex(/^v?(\d+\.\d+\.\d+)$/i)
   end
 
-  depends_on "bison" => :build
-  depends_on "cmake" => :build
-  depends_on "flex" => :build
+  depends_on "gettext" => :build
   depends_on "pkgconf" => :build
+  depends_on "python-setuptools" => :build
   depends_on "zensical" => :build
 
-  depends_on "bzip2"
   depends_on "cairo"
+  depends_on "cmake" => :no_linkage # also used by g.extension to build addons
   depends_on "fftw"
   depends_on "fontconfig"
   depends_on "freetype"
   depends_on "gdal"
   depends_on "geos"
-  depends_on "gettext"
   depends_on "libpng"
   depends_on "libpq"
   depends_on "libsvm"
   depends_on "libtiff"
   depends_on "netcdf"
-  depends_on "numpy"
+  depends_on "numpy" => :no_linkage
   depends_on "openblas"
   depends_on "pdal"
+  depends_on "pillow" => :no_linkage
   depends_on "proj"
   depends_on "python@3.15"
   depends_on "readline"
   depends_on "sqlite"
-  depends_on "zlib"
   depends_on "zstd"
 
+  uses_from_macos "bison" => :build
+  uses_from_macos "flex" => :build
+  uses_from_macos "bzip2"
+
   on_macos do
+    depends_on "gettext"
     depends_on "libomp"
   end
 
-  deny_network_access!
-
-  resource "python-dateutil" do
-    url "https://files.pythonhosted.org/packages/66/c0/0c8b6ad9f17a802ee498c46e004a0eb49bc148f2fd230864601a86dcf6db/python-dateutil-2.9.0.post0.tar.gz"
-    sha256 "37dd54208da7e1cd875388217d5e00ebd4179249f90fb72437e91a35459a0ad3"
+  on_linux do
+    depends_on "zlib-ng-compat"
   end
 
-  resource "six" do
-    url "https://files.pythonhosted.org/packages/94/e7/b2c673351809dca68a0e064b6af791aa332cf192da575fd474ed7d6f16a2/six-1.17.0.tar.gz"
-    sha256 "ff70335d468e7eb6ec65b95b99d3a2836546063f63acc5171de367e834932a81"
+  pypi_packages package_name:   "",
+                extra_packages: %w[psycopg2 python-dateutil termcolor tzdata]
+
+  resource "psycopg2" do
+    url "https://files.pythonhosted.org/packages/91/81/6ea19b8b28feb9405c8c87a307776614d6e404bdb98467d1ce10a39d2c1d/psycopg2-2.9.13.tar.gz"
+    sha256 "d36784fc2dae69523ba4b79c7d1d1b4d6e83e87836874f111262f4db940b16a6"
+  end
+
+  resource "python-dateutil" do
+    url "https://files.pythonhosted.org/packages/18/39/b3927f3616f6223832f9b760e4208e8a7c7e1dea2b4d9ad7d32a5d214c3a/python_dateutil-4.0.0.tar.gz"
+    sha256 "d7295ff14fdc0f92f662100bfb6c551d160ca090f2939f1ec5b9794265c03f06"
   end
 
   resource "termcolor" do
@@ -61,13 +69,19 @@ class Grass < Formula
     sha256 "06089fbd67abe6b4b3547771a2119880ddec0da03b2649c4462d2b9a94b05af5"
   end
 
-  def install
-    python = Formula["python@3.15"]
-    python_executable = python.opt_bin/"python3.15"
+  resource "tzdata" do
+    url "https://files.pythonhosted.org/packages/7a/29/6a1391d31cd00ff9e927215a224a880e1e84e826b64ba80a499e51c074d8/tzdata-2026.6.tar.gz"
+    sha256 "85d2cd9c09f81f0bb29db27759fc83af4f1e620efb814f8c5bf8b4cc4feece6d"
+  end
 
-    ENV.prepend_path "PATH", python.opt_libexec/"bin"
+  deny_network_access!
+
+  def install
+    python_path = formula_opt_libexec("python@3.15")/"bin"
+    ENV.prepend_path "PATH", python_path
 
     # Fix documentation generation in headless builds.
+    # Upstream PR: https://github.com/OSGeo/grass/pull/8470
     inreplace "man/CMakeLists.txt", "GUI_WXPYTHON",
               "$<TARGET_NAME_IF_EXISTS:GUI_WXPYTHON>"
 
@@ -86,29 +100,22 @@ class Grass < Formula
 
     # Select the declared Python interpreter independently of the user's PATH.
     inreplace "lib/init/grass.py" do |s|
-      s.gsub! "#!/usr/bin/env python3", "#!#{python_executable}"
+      s.gsub! "#!/usr/bin/env python3", "#!#{python3}"
       s.gsub! "    find_grass_python_package()", <<~PYTHON.chomp.prepend("    ")
-        os.environ["PATH"] = "#{python.opt_libexec}/bin" + os.pathsep + os.environ.get("PATH", "")
+        os.environ["PATH"] = "#{python_path}" + os.pathsep + os.environ.get("PATH", "")
             os.environ.setdefault("GRASS_PYTHON", sys.executable)
             find_grass_python_package()
       PYTHON
     end
 
-    # Stage pure Python dependencies without invoking package build backends
-    # or allowing pip to download additional dependencies.
     python_resources = buildpath/"python-resources"
     python_resources.mkpath
-
     licenses = pkgshare/"licenses"
 
+    # Stage pure Python sources without pulling in Hatch build backends.
     resource("python-dateutil").stage do
       python_resources.install "src/dateutil"
       licenses.install "LICENSE" => "python-dateutil.txt"
-    end
-
-    resource("six").stage do
-      python_resources.install "six.py"
-      licenses.install "LICENSE" => "six.txt"
     end
 
     resource("termcolor").stage do
@@ -116,16 +123,29 @@ class Grass < Formula
       licenses.install "COPYING.txt" => "termcolor.txt"
     end
 
-    # Make the Python dependencies available during documentation and
-    # module metadata generation, as well as after installation.
+    # Install the time zone database and compile psycopg2 against Homebrew libpq.
+    ENV.prepend_path "PATH", formula_opt_bin("libpq")
+    %w[tzdata psycopg2].each do |name|
+      resource(name).stage do
+        system python3, "-m", "pip", "install", *std_pip_args(prefix: false),
+               "--no-index", "--target=#{python_resources}", "."
+      end
+    end
+
+    # Supply private Python dependencies during the build as well as at runtime.
     ENV.prepend_path "PYTHONPATH", python_resources
 
-    # Generate the module search index even when wxGUI is disabled.
+    # Generate the module index that g.search.modules needs without the GUI.
     File.open("CMakeLists.txt", "a") do |f|
-      f.write <<~'CMAKE'
+      f.write <<~CMAKE
 
         if(NOT WITH_GUI)
           set(MODULE_XML_DIR "${OUTDIR}/${GRASS_INSTALL_GUIDIR}/wxpython/xml")
+
+          set(module_index_depends ALL_MODULES LIB_PYTHON)
+          if(TARGET grass_interface_dtd)
+            list(APPEND module_index_depends grass_interface_dtd)
+          endif()
 
           add_custom_target(
             build_headless_module_index ALL
@@ -133,7 +153,7 @@ class Grass < Formula
             COMMAND ${grass_env_command} ${Python3_EXECUTABLE}
                     build_modules_xml.py > "${MODULE_XML_DIR}/module_items.xml"
             WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/gui/wxpython/tools"
-            DEPENDS ALL_MODULES LIB_PYTHON grass_interface_dtd
+            DEPENDS ${module_index_depends}
             COMMENT "Generating headless module search index"
           )
 
@@ -148,7 +168,7 @@ class Grass < Formula
     end
 
     args = %W[
-      -DPython3_EXECUTABLE=#{python_executable}
+      -DPython3_EXECUTABLE=#{python3}
       -DCBLAS_PKGCONFIG=openblas
       -DLAPACKE_PKGCONFIG=openblas
 
@@ -183,16 +203,16 @@ class Grass < Formula
     ]
 
     if OS.mac?
-      libomp = Formula["libomp"]
+      libomp_include = formula_opt_include("libomp")
 
       args += [
         "-DOpenMP_C_FLAGS=-Xpreprocessor -fopenmp",
         "-DOpenMP_CXX_FLAGS=-Xpreprocessor -fopenmp",
         "-DOpenMP_C_LIB_NAMES=omp",
         "-DOpenMP_CXX_LIB_NAMES=omp",
-        "-DOpenMP_omp_LIBRARY=#{libomp.opt_lib}/libomp.dylib",
-        "-DOpenMP_C_INCLUDE_DIR=#{libomp.opt_include}",
-        "-DOpenMP_CXX_INCLUDE_DIR=#{libomp.opt_include}",
+        "-DOpenMP_omp_LIBRARY=#{formula_opt_lib("libomp")}/libomp.dylib",
+        "-DOpenMP_C_INCLUDE_DIR=#{libomp_include}",
+        "-DOpenMP_CXX_INCLUDE_DIR=#{libomp_include}",
       ]
     end
 
@@ -200,7 +220,7 @@ class Grass < Formula
     system "cmake", "--build", "build"
     system "cmake", "--install", "build"
 
-    # GRASS automatically adds this directory to PYTHONPATH during sessions.
+    # GRASS adds this directory to PYTHONPATH during sessions.
     gisbase = lib/"grass#{version.major}#{version.minor}"
     (gisbase/"etc/python").install python_resources.children
   end
@@ -210,10 +230,8 @@ class Grass < Formula
     ENV["GRASS_CONFIG_DIR"] = testpath/".grass8"
     ENV["LC_ALL"] = "C"
     ENV["PYTHONNOUSERSITE"] = "1"
+    ENV["EXPECTED_GRASS_PYTHON"] = python3
     ENV.delete("PYTHONPATH")
-
-    python = formula_opt_bin("python@3.15")/"python3.15"
-    ENV["EXPECTED_GRASS_PYTHON"] = python
 
     # Verify startup without relying on the user's shell configuration.
     output = shell_output(
@@ -221,119 +239,135 @@ class Grass < Formula
     )
     assert_match version.to_s, output
 
-    # Coordinate reference system support.
     output = shell_output(
       "#{bin}/grass --tmp-project EPSG:4326 --exec g.proj -p",
     )
     assert_match "WGS 84", output
 
-    (testpath/"test.py").write <<~'PYTHON'
+    (testpath/"test.py").write <<~PYTHON
       import os
+      import subprocess
       import sys
       from datetime import datetime
+      from importlib.resources import files
+      from pathlib import Path
+      from zoneinfo import ZoneInfo
 
+      import dateutil
       import grass.script as gs
       import numpy as np
+      import psycopg2
+      import psycopg2.extras
+      import termcolor
+      import tzdata
+      from PIL import Image
+      from dateutil import tz
+      from grass.imaging.operations import invert_image_colors
       from grass.script import array as garray
       from grass.pygrass.raster import RasterRow
+      from grass.temporal import core as temporal_core
       from grass.temporal.datetime_math import check_datetime_string
 
-      # Verify the runtime Python interpreter.
+      # Runtime interpreter and the Python PostgreSQL backend.
       assert os.path.realpath(sys.executable) == os.path.realpath(
           os.environ["EXPECTED_GRASS_PYTHON"]
       )
+      assert psycopg2.extensions.libpq_version() > 0
+      assert psycopg2.Error in temporal_core.db_errors
+      gisbase = Path(os.environ["GISBASE"]).resolve()
+      for module in (dateutil, psycopg2, termcolor, tzdata):
+          assert Path(module.__file__).resolve().is_relative_to(gisbase)
+      assert files("tzdata.zoneinfo").joinpath("Europe", "Amsterdam").is_file()
 
       # Raster calculation and statistics.
       gs.run_command("g.region", n=10, s=0, e=10, w=0, res=1)
-      gs.run_command(
-          "r.mapcalc", expression="sample = row() + col()"
-      )
-
+      gs.run_command("r.mapcalc", expression="sample = row() + col()")
       stats = gs.parse_command("r.univar", flags="g", map="sample")
       assert int(stats["n"]) == 100
       assert float(stats["min"]) == 2
       assert float(stats["max"]) == 20
       assert float(stats["mean"]) == 11
 
-      # NumPy integration.
+      # NumPy and native PyGRASS raster access.
       data = garray.array(mapname="sample")
       assert data.shape == (10, 10)
       assert np.isclose(data.mean(), 11)
-
-      # Native PyGRASS raster access through ctypes.
       with RasterRow("sample") as raster:
           row = raster[0]
           assert int(row[0]) == 2
           assert int(row[9]) == 11
 
-      # Raster-to-vector conversion and topology.
-      gs.run_command(
-          "r.to.vect", input="sample", output="points", type="point"
-      )
+      # Vector topology.
+      gs.run_command("r.to.vect", input="sample", output="points", type="point")
       topology = gs.parse_command("v.info", flags="t", map="points")
       assert int(topology["points"]) == 100
 
+      # Check that binaries load PDAL, libsvm and FFTW.
+      for tool in ("r.in.pdal", "i.svm.train", "i.fft"):
+          subprocess.run(
+              [tool, "--interface-description"],
+              check=True,
+              stdout=subprocess.DEVNULL,
+          )
+
+      # GEOS-enabled buffering.
+      gs.run_command("v.buffer", input="points", output="buffers", distance=0.4)
+      buffers = gs.parse_command("v.info", flags="t", map="buffers")
+      assert int(buffers["areas"]) > 0
+
+      # Cairo rendering.
+      render_env = {
+          **os.environ,
+          "GRASS_RENDER_IMMEDIATE": "cairo",
+          "GRASS_RENDER_FILE": "map.png",
+      }
+      gs.run_command("d.rast", map="sample", env=render_env)
+      assert os.path.getsize("map.png") > 0
+
       # GDAL GeoTIFF round trip.
-      gs.run_command(
-          "r.out.gdal", input="sample", output="sample.tif",
-          format="GTiff"
-      )
-      gs.run_command(
-          "r.in.gdal", input="sample.tif", output="imported"
-      )
+      gs.run_command("r.out.gdal", input="sample", output="sample.tif", format="GTiff")
+      gs.run_command("r.in.gdal", input="sample.tif", output="imported")
       imported = garray.array(mapname="imported")
       np.testing.assert_array_equal(data, imported)
 
-      # Three-dimensional raster and NetCDF export.
-      gs.run_command(
-          "g.region", b=0, t=2, res3=1, tbres=1
-      )
-      gs.run_command(
-          "r3.mapcalc", expression="volume = row() + col() + depth()"
-      )
-      gs.run_command(
-          "r3.out.netcdf", input="volume", output="volume.nc"
-      )
+      # Headless GRASS imaging via Pillow.
+      Image.new("RGB", (2, 2), (10, 20, 30)).save("image.png")
+      invert_image_colors("image.png", "inverted.png")
+      with Image.open("inverted.png") as image:
+          assert image.getpixel((0, 0)) == (245, 235, 225)
 
-      # Dateutil-backed timestamp parsing with a timezone offset.
+      # Three-dimensional raster and NetCDF export.
+      gs.run_command("g.region", b=0, t=2, res3=1, tbres=1)
+      gs.run_command("r3.mapcalc", expression="volume = row() + col() + depth()")
+      gs.run_command("r3.out.netcdf", input="volume", output="volume.nc")
+
+      # Dateutil offset parsing and named time zones.
       timestamp = check_datetime_string("2026-01-01T12:00:00+01:00")
       assert isinstance(timestamp, datetime)
       assert timestamp.utcoffset().total_seconds() == 3600
+      amsterdam = tz.gettz("Europe/Amsterdam")
+      assert amsterdam is not None
+      assert datetime(2026, 7, 1, tzinfo=amsterdam).utcoffset() == datetime(
+          2026, 7, 1, tzinfo=ZoneInfo("Europe/Amsterdam")
+      ).utcoffset()
 
       # Temporal GIS and SQLite-backed space-time datasets.
+      gs.run_command("r.mapcalc", expression="sample_next = sample + 1")
       gs.run_command(
-          "r.mapcalc", expression="sample_next = sample + 1"
-      )
-      gs.run_command(
-          "t.create",
-          type="strds",
-          output="series",
-          temporaltype="absolute",
-          title="Test series",
-          description="Temporal integration test",
+          "t.create", type="strds", output="series", temporaltype="absolute",
+          title="Test series", description="Temporal integration test",
       )
       gs.run_command(
-          "t.register",
-          flags="i",
-          type="raster",
-          input="series",
-          maps="sample,sample_next",
-          start="2026-01-01",
-          increment="1 day",
+          "t.register", flags="i", type="raster", input="series",
+          maps="sample,sample_next", start="2026-01-01", increment="1 day",
       )
-
-      info = gs.parse_command(
-          "t.info", flags="g", type="strds", input="series"
-      )
+      info = gs.parse_command("t.info", flags="g", type="strds", input="series")
       assert int(info["number_of_maps"]) == 2
       assert "2026-01-01" in info["start_time"]
       assert "2026-01-03" in info["end_time"]
 
       # Headless module discovery.
-      modules = gs.read_command(
-          "g.search.modules", flags="g", keyword="raster"
-      ).splitlines()
-
+      modules = gs.read_command("g.search.modules", flags="g", keyword="raster").splitlines()
       assert "r.mapcalc" in modules
       assert "r.univar" in modules
       assert "r.out.gdal" in modules
@@ -343,13 +377,7 @@ class Grass < Formula
       color_env.pop("NO_COLOR", None)
       color_env.pop("ANSI_COLORS_DISABLED", None)
       color_env["FORCE_COLOR"] = "1"
-
-      colored = gs.read_command(
-          "g.search.modules",
-          flags="c",
-          keyword="raster",
-          env=color_env,
-      )
+      colored = gs.read_command("g.search.modules", flags="c", keyword="raster", env=color_env)
       assert "r.mapcalc" in colored
       assert chr(27) + "[" in colored
 
@@ -359,10 +387,7 @@ class Grass < Formula
     output = shell_output(
       "#{bin}/grass --tmp-project EPSG:3857 --exec python3 #{testpath}/test.py",
     )
-
     assert_match "GRASS integration test passed", output
-    assert_path_exists testpath/"sample.tif"
-    assert_path_exists testpath/"volume.nc"
 
     output = shell_output("#{formula_opt_bin("netcdf")}/ncdump -h volume.nc")
     assert_match "dimensions:", output
