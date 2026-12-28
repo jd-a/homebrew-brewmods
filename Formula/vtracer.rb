@@ -6,6 +6,11 @@ class Vtracer < Formula
   license "MIT"
   head "https://github.com/visioncortex/vtracer.git", branch: "master"
 
+  livecheck do
+  url :stable
+  regex(/^v?(\d+\.\d+\.\d+)$/i)
+  end
+
   depends_on "rust" => :build
 
   def fetch
