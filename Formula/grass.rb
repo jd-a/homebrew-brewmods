@@ -42,6 +42,7 @@ class Grass < Formula
   uses_from_macos "bison" => :build
   uses_from_macos "flex" => :build
   uses_from_macos "bzip2"
+  uses_from_macos "git"
 
   on_macos do
     depends_on "gettext"
