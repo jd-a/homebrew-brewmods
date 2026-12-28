@@ -361,7 +361,7 @@ class Grass < Formula
           "t.register", flags="i", type="raster", input="series",
           maps="sample,sample_next", start="2026-01-01", increment="1 day",
       )
-      info = gs.parse_command("t.info", flags="g", type="strds", input="series")
+      info = gs.parse_command("t.info", format="shell", type="strds", input="series")
       assert int(info["number_of_maps"]) == 2
       assert "2026-01-01" in info["start_time"]
       assert "2026-01-03" in info["end_time"]
