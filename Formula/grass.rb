@@ -240,6 +240,8 @@ class Grass < Formula
     ENV["LC_ALL"] = "C"
     ENV["PYTHONNOUSERSITE"] = "1"
     ENV["EXPECTED_GRASS_PYTHON"] = python3
+    ENV["EXPECTED_DATEUTIL_VERSION"] = resource("python-dateutil").version.to_s
+    ENV["GRASS_ADDON_BASE"] = testpath/"addons"
     ENV.delete("PYTHONPATH")
 
     # Verify startup without relying on the user's shell configuration.
@@ -286,6 +288,7 @@ class Grass < Formula
       gisbase = Path(os.environ["GISBASE"]).resolve()
       for module in (dateutil, psycopg2, termcolor, tzdata):
           assert Path(module.__file__).resolve().is_relative_to(gisbase)
+      assert dateutil.__version__ == os.environ["EXPECTED_DATEUTIL_VERSION"]
       assert files("tzdata.zoneinfo").joinpath("Europe", "Amsterdam").is_file()
 
       # Raster calculation and statistics.
@@ -305,6 +308,17 @@ class Grass < Formula
           row = raster[0]
           assert int(row[0]) == 2
           assert int(row[9]) == 11
+
+      # Compare serial and parallel neighborhood computations.
+      for nprocs, name in ((1, "serial"), (2, "parallel")):
+          gs.run_command(
+              "r.neighbors", input="sample", output=name, size=3,
+              method="average", nprocs=nprocs, memory=16,
+          )
+      serial = garray.array(mapname="serial")
+      parallel = garray.array(mapname="parallel")
+      np.testing.assert_allclose(serial, parallel)
+      np.testing.assert_allclose(parallel[1:-1, 1:-1], data[1:-1, 1:-1])
 
       # Vector topology.
       gs.run_command("r.to.vect", input="sample", output="points", type="point")
@@ -331,7 +345,10 @@ class Grass < Formula
           "GRASS_RENDER_FILE": "map.png",
       }
       gs.run_command("d.rast", map="sample", env=render_env)
-      assert os.path.getsize("map.png") > 0
+      with Image.open("map.png") as image:
+          assert image.format == "PNG"
+          assert image.width > 0 and image.height > 0
+          image.verify()
 
       # GDAL GeoTIFF round trip.
       gs.run_command("r.out.gdal", input="sample", output="sample.tif", format="GTiff")
@@ -398,12 +415,61 @@ class Grass < Formula
     )
     assert_match "GRASS integration test passed", output
 
-    output = shell_output("#{formula_opt_bin("netcdf")}/ncdump -h volume.nc")
-    assert_match "dimensions:", output
-    assert_match "variables:", output
+    # Verify the exported dimensions, variable and all voxel values.
+    output = shell_output("#{formula_opt_bin("netcdf")}/ncdump -v volume volume.nc")
+    assert_match(/\bx\s*=\s*10\s*;/, output)
+    assert_match(/\by\s*=\s*10\s*;/, output)
+    assert_match(/\bz\s*=\s*2\s*;/, output)
+    assert_match(/(?:float|double) volume\(z, y, x\)/, output)
+    values = output[/^\s*volume\s*=\s*([^;]+);/m, 1]
+    refute_nil values
+    expected = (1..2).flat_map do |depth|
+      (1..10).flat_map do |row|
+        (1..10).map { |col| depth + row + col }
+      end
+    end
+    assert_equal expected, values.split(",").map { |value| Float(value.strip) }
 
     gisbase = lib/"grass#{version.major}#{version.minor}"
     assert_path_exists gisbase/"gui/wxpython/xml/module_items.xml"
     assert_path_exists gisbase/"gui/wxpython/xml/module_items.dtd"
+    %w[r.mapcalc g.extension].each do |name|
+      assert_path_exists gisbase/"docs/man/man1/#{name}.1"
+      assert_path_exists gisbase/"docs/html/#{name}.html"
+    end
+
+    # Build and run a native addon from local sources, without network access.
+    addon = testpath/"g.brewtest"
+    addon.mkpath
+    (addon/"CMakeLists.txt").write <<~CMAKE
+      cmake_minimum_required(VERSION 3.22)
+      project(g.brewtest C)
+      include(build_addon)
+      build_addon(g.brewtest SOURCES main.c GRASSLIBS gis NO_DOCS)
+    CMAKE
+    (addon/"main.c").write <<~C
+      #include <stdio.h>
+      #include <stdlib.h>
+      #include <grass/gis.h>
+
+      int main(int argc, char **argv)
+      {
+          struct GModule *module;
+          G_gisinit(argv[0]);
+          module = G_define_module();
+          module->description = "Test the installed GRASS GIS library.";
+          G_add_keyword("general");
+          if (G_parser(argc, argv))
+              return EXIT_FAILURE;
+          puts(G_mapset());
+          return EXIT_SUCCESS;
+      }
+    C
+
+    system bin/"grass", "--tmp-project", "EPSG:3857", "--exec", "g.extension",
+           "extension=g.brewtest", "url=#{addon}", "prefix=#{testpath}/addons"
+    assert_path_exists testpath/"addons/bin/g.brewtest"
+    output = shell_output("#{bin}/grass --tmp-project EPSG:3857 --exec #{testpath}/addons/bin/g.brewtest")
+    assert_equal "PERMANENT", output.strip
   end
 end
