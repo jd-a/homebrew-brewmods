@@ -19,7 +19,7 @@ class Vtracer < Formula
   test do
     red = [255, 0, 0].pack("C*")
     blue = [0, 0, 255].pack("C*")
-    pixels = (red * 16 + blue * 16) * 32
+    pixels = ((red * 16) + (blue * 16)) * 32
     (testpath/"input.ppm").binwrite("P6\n32 32\n255\n" + pixels)
 
     system bin/"vtracer", "--input", "input.ppm",
