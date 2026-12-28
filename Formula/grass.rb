@@ -8,7 +8,7 @@ class Grass < Formula
 
   livecheck do
     url "https://github.com/OSGeo/grass.git"
-    regex(/^v?(\d+\.\d+\.\d+)$/i)
+    regex(/^v?(\d+(?:\.\d+)+)$/i)
   end
 
   depends_on "gettext" => :build
