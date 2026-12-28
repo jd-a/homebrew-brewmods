@@ -4,7 +4,7 @@ class Grass < Formula
   url "https://github.com/OSGeo/grass/releases/download/8.6.0/grass-8.6.0.tar.gz"
   sha256 "4af32c3542446282b2f8ba3b52b5822bd3ed9a0936d4b869afa57e44f0cee2dd"
   license "GPL-2.0-or-later"
-  revision 7
+  revision 8
 
   livecheck do
     url :stable
@@ -51,6 +51,10 @@ class Grass < Formula
   end
 
   on_linux do
+    depends_on "libglvnd"
+    depends_on "libx11"
+    depends_on "mesa" => :no_linkage
+    depends_on "mesa-glu"
     depends_on "zlib-ng-compat"
   end
 
@@ -199,14 +203,14 @@ class Grass < Formula
       -DWITH_NETCDF=ON
       -DWITH_NLS=ON
       -DWITH_ODBC=ON
-      -DWITH_OPENGL=OFF
+      -DWITH_OPENGL=ON
       -DWITH_OPENMP=ON
       -DWITH_PDAL=ON
       -DWITH_POSTGRES=ON
       -DWITH_READLINE=ON
       -DWITH_SQLITE=ON
       -DWITH_TIFF=ON
-      -DWITH_X11=OFF
+      -DWITH_X11=#{OS.linux? ? "ON" : "OFF"}
       -DWITH_ZSTD=ON
     ]
 
@@ -332,8 +336,14 @@ class Grass < Formula
       topology = gs.parse_command("v.info", flags="t", map="points")
       assert int(topology["points"]) == 100
 
-      # Check that binaries load PDAL, libsvm and FFTW.
-      for tool in ("r.in.pdal", "i.svm.train", "i.fft"):
+      # Check that binaries load PDAL, libsvm, FFTW and OpenGL.
+      for tool in (
+          "r.in.pdal",
+          "i.svm.train",
+          "i.fft",
+          "m.nviz.image",
+          "m.nviz.script",
+      ):
           subprocess.run(
               [tool, "--interface-description"],
               check=True,
@@ -355,6 +365,22 @@ class Grass < Formula
       with Image.open("map.png") as image:
           assert image.format == "PNG"
           assert image.width > 0 and image.height > 0
+          image.verify()
+
+      # Native offscreen OpenGL terrain rendering on macOS.
+      if sys.platform == "darwin":
+          gs.run_command(
+              "m.nviz.image",
+              elevation_map="sample",
+              output="terrain",
+              format="ppm",
+              size="320,240",
+              resolution_fine=1,
+              perspective=30,
+          )
+      with Image.open("terrain.ppm") as image:
+          assert image.format == "PPM"
+          assert image.size == (320, 240)
           image.verify()
 
       # GDAL GeoTIFF round trip.
@@ -440,7 +466,7 @@ class Grass < Formula
     gisbase = lib/"grass#{version.major}#{version.minor}"
     assert_path_exists gisbase/"gui/wxpython/xml/module_items.xml"
     assert_path_exists gisbase/"gui/wxpython/xml/module_items.dtd"
-    %w[r.mapcalc g.extension].each do |name|
+    %w[r.mapcalc g.extension m.nviz.image m.nviz.script].each do |name|
       assert_path_exists gisbase/"docs/man/man1/#{name}.1"
       assert_path_exists gisbase/"docs/html/#{name}.html"
     end
