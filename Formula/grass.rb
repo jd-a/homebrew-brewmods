@@ -179,6 +179,8 @@ class Grass < Formula
       CMAKE
     end
 
+    with_x11 = OS.linux? ? "ON" : "OFF"
+
     args = %W[
       -DPython3_EXECUTABLE=#{python3}
       -DCBLAS_PKGCONFIG=openblas
@@ -210,7 +212,7 @@ class Grass < Formula
       -DWITH_READLINE=ON
       -DWITH_SQLITE=ON
       -DWITH_TIFF=ON
-      -DWITH_X11=#{OS.linux? ? "ON" : "OFF"}
+      -DWITH_X11=#{with_x11}
       -DWITH_ZSTD=ON
     ]
 
