@@ -108,6 +108,7 @@ class Grass < Formula
     end
 
     # Look up the manual browser instead of running it, which opens Tips on macOS.
+    # Upstream issue: https://github.com/OSGeo/grass/issues/3781
     inreplace "scripts/g.manual/g.manual.py" do |s|
       s.gsub! "import os\n", "import os\nimport shutil\n"
       s.gsub! "grass.find_program(browser)", "shutil.which(browser)"
@@ -219,9 +220,11 @@ class Grass < Formula
     rm_r gisbase.glob("gui/**/__pycache__")
 
     # Point the built-in fonts at the installed files instead of the build tree.
+    # Upstream issue: https://github.com/OSGeo/grass/issues/8588
     inreplace gisbase/"etc/fontcap", buildpath/"build/output/lib"/gisbase.basename, gisbase
 
     # The CMake build omits this helper, which g.manual needs on macOS.
+    # Upstream issue: https://github.com/OSGeo/grass/issues/3781
     (gisbase/"etc").install "lib/init/html_browser_mac.sh" if OS.mac?
 
     # Homebrew sets these paths only during its own builds, so g.extension needs
@@ -361,6 +364,13 @@ class Grass < Formula
           assert image.width > 0 and image.height > 0
           image.verify()
 
+      # Text in a built-in font, which stays blank if fontcap has wrong paths.
+      text_env = {**render_env, "GRASS_RENDER_FILE": "text.png"}
+      gs.run_command("d.text", text="GRASS", size=20, color="black", font="romans", env=text_env)
+      with Image.open("text.png") as image:
+          darkest, lightest = image.convert("L").getextrema()
+          assert darkest < lightest
+
       # GDAL GeoTIFF round trip.
       gs.run_command("r.out.gdal", input="sample", output="sample.tif", format="GTiff")
       gs.run_command("r.in.gdal", input="sample.tif", output="imported")
@@ -454,6 +464,7 @@ class Grass < Formula
     %w[r.mapcalc g.extension m.nviz.image m.nviz.script].each do |name|
       assert_path_exists gisbase/"docs/man/man1/#{name}.1"
       assert_path_exists gisbase/"docs/html/#{name}.html"
+      assert_path_exists gisbase/"docs/mkdocs/site/#{name}.html"
     end
 
     # Build and run a native addon from local sources, without network access.
