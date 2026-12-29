@@ -1,14 +1,16 @@
 class Grass < Formula
+  include Language::Python::Shebang
+
   desc "Computational engine for raster, vector, and geospatial processing"
   homepage "https://grass.osgeo.org/"
   url "https://github.com/OSGeo/grass/releases/download/8.6.0/grass-8.6.0.tar.gz"
   sha256 "4af32c3542446282b2f8ba3b52b5822bd3ed9a0936d4b869afa57e44f0cee2dd"
   license "GPL-2.0-or-later"
-  revision 8
+  revision 9
 
   livecheck do
     url :stable
-    strategy :github_latest
+    regex(/^v?(\d+(?:\.\d+)+)$/i)
   end
 
   depends_on "gettext" => :build
@@ -34,16 +36,17 @@ class Grass < Formula
   depends_on "pdal"
   depends_on "pillow" => :no_linkage
   depends_on "proj"
+  depends_on "python-matplotlib" => :no_linkage
   depends_on "python@3.15"
   depends_on "readline"
-  depends_on "sqlite"
+  depends_on "sqlite" # needs sqlite3_enable_load_extension
   depends_on "unixodbc"
+  depends_on "wxpython" => :no_linkage
   depends_on "zstd"
 
   uses_from_macos "bison" => :build
   uses_from_macos "flex" => :build
   uses_from_macos "bzip2"
-  uses_from_macos "git"
 
   on_macos do
     depends_on "gettext"
@@ -89,13 +92,7 @@ class Grass < Formula
   deny_network_access!
 
   def install
-    python_path = formula_opt_libexec("python@3.15")/"bin"
-    ENV.prepend_path "PATH", python_path
-
-    # Fix documentation generation in headless builds.
-    # Upstream PR: https://github.com/OSGeo/grass/pull/8470
-    inreplace "man/CMakeLists.txt", "GUI_WXPYTHON",
-              "$<TARGET_NAME_IF_EXISTS:GUI_WXPYTHON>"
+    ENV.prepend_path "PATH", formula_opt_libexec("python@3.15")/"bin"
 
     # Avoid embedding temporary build commands in generated Python bindings.
     inreplace "python/libgrass_interface_generator/ctypesgen/printer_python/defaultheader.py",
@@ -114,7 +111,7 @@ class Grass < Formula
     inreplace "lib/init/grass.py" do |s|
       s.gsub! "#!/usr/bin/env python3", "#!#{python3}"
       s.gsub! "    find_grass_python_package()", <<~PYTHON.chomp.prepend("    ")
-        os.environ["PATH"] = "#{python_path}" + os.pathsep + os.environ.get("PATH", "")
+        os.environ["PATH"] = "#{formula_opt_bin("python@3.15")}" + os.pathsep + os.environ.get("PATH", "")
             os.environ.setdefault("GRASS_PYTHON", sys.executable)
             find_grass_python_package()
       PYTHON
@@ -147,38 +144,6 @@ class Grass < Formula
     # Supply private Python dependencies during the build as well as at runtime.
     ENV.prepend_path "PYTHONPATH", python_resources
 
-    # Generate the module index that g.search.modules needs without the GUI.
-    File.open("CMakeLists.txt", "a") do |f|
-      f.write <<~CMAKE
-
-        if(NOT WITH_GUI)
-          set(MODULE_XML_DIR "${OUTDIR}/${GRASS_INSTALL_GUIDIR}/wxpython/xml")
-
-          set(module_index_depends ALL_MODULES LIB_PYTHON)
-          if(TARGET grass_interface_dtd)
-            list(APPEND module_index_depends grass_interface_dtd)
-          endif()
-
-          add_custom_target(
-            build_headless_module_index ALL
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${MODULE_XML_DIR}"
-            COMMAND ${grass_env_command} ${Python3_EXECUTABLE}
-                    build_modules_xml.py > "${MODULE_XML_DIR}/module_items.xml"
-            WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}/gui/wxpython/tools"
-            DEPENDS ${module_index_depends}
-            COMMENT "Generating headless module search index"
-          )
-
-          install(
-            FILES
-              "${MODULE_XML_DIR}/module_items.xml"
-              "${CMAKE_SOURCE_DIR}/gui/wxpython/xml/module_items.dtd"
-            DESTINATION "${GRASS_INSTALL_GUIDIR}/wxpython/xml"
-          )
-        endif()
-      CMAKE
-    end
-
     with_x11 = OS.linux? ? "ON" : "OFF"
 
     args = %W[
@@ -195,7 +160,7 @@ class Grass < Formula
       -DWITH_FHS=OFF
       -DWITH_FREETYPE=ON
       -DWITH_GEOS=ON
-      -DWITH_GUI=OFF
+      -DWITH_GUI=ON
       -DWITH_LAPACKE=ON
       -DWITH_LARGEFILES=ON
       -DWITH_LIBLAS=OFF
@@ -241,11 +206,27 @@ class Grass < Formula
     gisbase = lib/"grass#{version.major}#{version.minor}"
     (gisbase/"etc/python").install python_resources.children
 
+    # Python tools also run outside the launcher, e.g. with grass.script.setup.
+    rewrite_shebang detected_python_shebang, *gisbase.glob("{gui/,}scripts/*")
+
+    # Remove compiled files that contain temporary build paths.
+    rm_r gisbase.glob("gui/**/__pycache__")
+
+    # Point the built-in fonts at the installed files instead of the build tree.
+    inreplace gisbase/"etc/fontcap", buildpath/"build/output/lib"/gisbase.basename, gisbase
+
+    # The CMake build omits this helper, which g.manual needs on macOS.
+    (gisbase/"etc").install "lib/init/html_browser_mac.sh" if OS.mac?
+
     # Homebrew sets these paths only during its own builds, so g.extension needs
-    # them too: libpq is keg-only, and libintl.h comes from gettext on macOS.
+    # them too: libpq and libomp are keg-only, and libintl.h comes from gettext
+    # on macOS.
     addon_setup = "list(APPEND CMAKE_PREFIX_PATH \"#{formula_opt_prefix("libpq")}\")\n"
     if OS.mac?
-      addon_setup += "include_directories(SYSTEM \"#{formula_opt_include("gettext")}\")\n"
+      addon_setup += <<~CMAKE
+        list(APPEND CMAKE_PREFIX_PATH "#{formula_opt_prefix("libomp")}")
+        include_directories(SYSTEM "#{formula_opt_include("gettext")}")
+      CMAKE
     end
     inreplace gisbase/"etc/cmake/build_addon.cmake", /\A/, addon_setup
   end
@@ -291,6 +272,7 @@ class Grass < Formula
       from dateutil import tz
       from grass.imaging.operations import invert_image_colors
       from grass.script import array as garray
+      from grass.script.setup import set_gui_path
       from grass.pygrass.raster import RasterRow
       from grass.temporal import core as temporal_core
       from grass.temporal.datetime_math import check_datetime_string
@@ -341,7 +323,8 @@ class Grass < Formula
       topology = gs.parse_command("v.info", flags="t", map="points")
       assert int(topology["points"]) == 100
 
-      # Check that binaries load PDAL, libsvm, FFTW and OpenGL.
+      # Check that binaries load PDAL, libsvm, FFTW and OpenGL. NVIZ rendering
+      # requires graphics services unavailable in some sandboxed CI environments.
       for tool in (
           "r.in.pdal",
           "i.svm.train",
@@ -414,26 +397,11 @@ class Grass < Formula
       assert "2026-01-01" in info["start_time"]
       assert "2026-01-03" in info["end_time"]
 
-      # Headless module discovery.
+      # Module discovery.
       modules = gs.read_command("g.search.modules", flags="g", keyword="raster").splitlines()
       assert "r.mapcalc" in modules
       assert "r.univar" in modules
       assert "r.out.gdal" in modules
-
-      # Verify module availability and linkage. NVIZ rendering requires
-      # graphics services unavailable in some sandboxed CI environments.
-      for tool in (
-          "r.in.pdal",
-          "i.svm.train",
-          "i.fft",
-          "m.nviz.image",
-          "m.nviz.script",
-      ):
-          subprocess.run(
-          [tool, "--interface-description"],
-          check=True,
-          stdout=subprocess.DEVNULL,
-          )
 
       # Colourized module discovery using termcolor.
       color_env = os.environ.copy()
@@ -444,10 +412,17 @@ class Grass < Formula
       assert "r.mapcalc" in colored
       assert chr(27) + "[" in colored
 
+      # GUI menus load with wxPython, without opening a window.
+      set_gui_path()
+      from lmgr.menudata import LayerManagerMenuData
+      assert LayerManagerMenuData().GetModel().root.children
+
       print("GRASS integration test passed")
     PYTHON
 
+    # Use a minimal PATH, so that another python3 is found if ours is not first.
     output = shell_output(
+      "env PATH=/usr/bin:/bin:/usr/sbin:/sbin " \
       "#{bin}/grass --tmp-project EPSG:3857 --exec python3 #{testpath}/test.py",
     )
     assert_match "GRASS integration test passed", output
