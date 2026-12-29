@@ -107,6 +107,12 @@ class Grass < Formula
       s.gsub! '"@CMAKE_CXX_COMPILER@"', 'which("c++") or "/usr/bin/c++"'
     end
 
+    # Look up the manual browser instead of running it, which opens Tips on macOS.
+    inreplace "scripts/g.manual/g.manual.py" do |s|
+      s.gsub! "import os\n", "import os\nimport shutil\n"
+      s.gsub! "grass.find_program(browser)", "shutil.which(browser)"
+    end
+
     # Select the declared Python interpreter independently of the user's PATH.
     inreplace "lib/init/grass.py" do |s|
       s.gsub! "#!/usr/bin/env python3", "#!#{python3}"
